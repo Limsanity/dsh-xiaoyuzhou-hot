@@ -50,7 +50,7 @@ export function ChannelView({ podcast, data, loading, error, onBack, onRetry, su
               <button type="button" className="xzr-clear" onClick={() => setQuery('')} aria-label="清空筛选">×</button>
             ) : null}
           </div>
-          {podcast?.url ? (
+          {podcast?.url || podcast?.appleId || podcast?.feedUrl ? (
             <button
               type="button"
               className={`xzr-fav${isFavorite ? ' is-on' : ''}`}

@@ -374,6 +374,17 @@ console.log('search rows:', searchRows.length, '| first:', searchRows[0]?.queryS
 if (searchRows.length === 0) throw new Error('search returned nothing')
 writeFileSync(new URL('./preview-search.html', import.meta.url), shell(bodyOf(), '小宇宙热榜 · 搜索'))
 
+// 搜索结果直接收藏
+const beforeFav = (await (await fetch('/x-hot/favorites')).json()).count
+const star = searchRows[0].closest('li')?.querySelector('.xzr-ext-star')
+console.log('search star present:', !!star, '| text:', star?.textContent)
+if (!star) throw new Error('search result has no favorite button')
+await click(star)
+await tick(600)
+const afterFav = await (await fetch('/x-hot/favorites')).json()
+console.log('favorites before/after:', beforeFav, '->', afterFav.count, '|', afterFav.items[0]?.title, afterFav.items[0]?.key)
+if (afterFav.count !== beforeFav + 1) throw new Error('favorite from search did not persist')
+
 // 点第一条结果 → 用 appleId 打开频道
 await click(searchRows[0])
 await tick(3000)
@@ -405,6 +416,15 @@ await act(async () => {
 })
 await click(container.querySelector('.xzr-search-hero button'))
 await tick(7000)
+const feedFav = container.querySelector('.xzr-fav')
+console.log('feed channel favorite button:', feedFav?.textContent)
+if (!feedFav) throw new Error('feed channel should allow favoriting')
+await click(feedFav)
+await tick(500)
+const favsAfter = await (await fetch('/x-hot/favorites')).json()
+console.log('feed favorite key:', favsAfter.items.find((i) => i.title?.includes('Acquired'))?.key)
+if (!favsAfter.items.some((i) => String(i.key).startsWith('feed:'))) throw new Error('feed channel favorite not stored')
+
 console.log('feed channel:', container.querySelector('.xzr-ch-title')?.textContent, '| episodes:', container.querySelectorAll('.xzr-channel .xzr-row').length, '| link:', container.querySelector('.xzr-ch-actions .xzr-refresh')?.textContent)
 if (!container.querySelector('.xzr-ch-head')) throw new Error('feed channel did not open')
 writeFileSync(new URL('./preview-feed.html', import.meta.url), shell(bodyOf(), '小宇宙热榜 · RSS 频道'))
