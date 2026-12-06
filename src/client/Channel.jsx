@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { formatDay, formatDuration } from './format.js'
 import { RemoteImage } from './RemoteImage.jsx'
 
-export function ChannelView({ podcast, data, loading, error, onBack, onRetry, summarize, openExternal, isDone, isFavorite, onToggleFavorite }) {
+export function ChannelView({ podcast, data, loading, error, onBack, onRetry, summarize, openExternal, isDone, isFavorite, onToggleFavorite, isStarred, onToggleStar }) {
   const [query, setQuery] = useState('')
   const episodes = data?.episodes ?? []
 
@@ -119,6 +119,14 @@ export function ChannelView({ podcast, data, loading, error, onBack, onRetry, su
                       <i>回车即开跑</i>
                     </span>
                   </span>
+                </button>
+                <button
+                  type="button"
+                  className={`xzr-ext xzr-ext-star xzr-ext-star-ep${typeof isStarred === 'function' && isStarred(ep) ? ' is-on' : ''}`}
+                  onClick={() => onToggleStar?.(ep, podcast?.title)}
+                  aria-label={typeof isStarred === 'function' && isStarred(ep) ? '取消收藏这一集' : '收藏这一集'}
+                >
+                  {typeof isStarred === 'function' && isStarred(ep) ? '★' : '☆'}
                 </button>
                 {ep.url ? (
                   <button

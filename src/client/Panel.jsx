@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChannelView } from './Channel.jsx'
-import { formatClock, formatCount, formatRate, formatWhen } from './format.js'
+import { formatClock, formatCount, formatDay, formatDuration, formatRate, formatWhen } from './format.js'
 import { createLibraryIndex, keyOf } from './library-index.js'
 import { RemoteImage } from './RemoteImage.jsx'
 
@@ -90,6 +90,8 @@ export function HotPanel({ summarize, openExternal, sessionIds, watchNewSession,
   const [channel, setChannel] = useState(null)
   const [library, setLibrary] = useState([])
   const [favorites, setFavorites] = useState([])
+  const [starredEpisodes, setStarredEpisodes] = useState([])
+  const [favView, setFavView] = useState('channels')
   const [searchQ, setSearchQ] = useState('')
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState('')
@@ -105,6 +107,7 @@ export function HotPanel({ summarize, openExternal, sessionIds, watchNewSession,
   // id 一样算已总结;标题一样也算(小宇宙 eid 和 RSS guid 不是一套 id)
   const libraryIndex = useMemo(() => createLibraryIndex(library), [library])
   const favoriteIndex = useMemo(() => new Set(favorites.map((item) => item.key)), [favorites])
+  const starredIndex = useMemo(() => new Set(starredEpisodes.map((item) => item.key)), [starredEpisodes])
 
   useEffect(() => {
     let cancelled = false
@@ -112,6 +115,19 @@ export function HotPanel({ summarize, openExternal, sessionIds, watchNewSession,
       .then((res) => res.json())
       .then((data) => {
         if (!cancelled && data?.ok) setFavorites(data.items ?? [])
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/x-hot/starred-episodes')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && data?.ok) setStarredEpisodes(data.items ?? [])
       })
       .catch(() => {})
     return () => {
@@ -394,6 +410,36 @@ export function HotPanel({ summarize, openExternal, sessionIds, watchNewSession,
 
   const autoRelinked = useRef(false)
 
+  const toggleStarredEpisode = useCallback((episode, podcastTitle) => {
+    const key = keyOf(episode)
+    if (!key) return
+    if (starredEpisodes.some((item) => item.key === key)) {
+      setStarredEpisodes((prev) => prev.filter((item) => item.key !== key))
+      fetch(`/x-hot/starred-episodes?key=${encodeURIComponent(key)}`, { method: 'DELETE' }).catch(() => {})
+      return
+    }
+    const entry = {
+      key,
+      title: episode?.title ?? '',
+      podcast:
+        typeof podcastTitle === 'string'
+          ? podcastTitle
+          : podcastTitle?.title ?? episode?.author ?? '',
+      url: episode?.url ?? '',
+      audioUrl: episode?.audioUrl ?? '',
+      pubDate: episode?.pubDate ?? '',
+      duration: String(episode?.duration ?? ''),
+      logo: episode?.logo ?? '',
+      at: Date.now(),
+    }
+    setStarredEpisodes((prev) => [entry, ...prev.filter((item) => item.key !== key)])
+    fetch('/x-hot/starred-episodes', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(entry),
+    }).catch(() => {})
+  }, [starredEpisodes])
+
   const relinkSessions = useCallback(async () => {
     setRelinking(true)
     setRelinkNote('')
@@ -629,6 +675,38 @@ export function HotPanel({ summarize, openExternal, sessionIds, watchNewSession,
         ) : null}
 
         {kind === 'favorites' ? (
+          <div className="xzr-seg">
+            <button
+              type="button"
+              className={`xzr-seg-btn${favView === 'channels' ? ' is-active' : ''}`}
+              onClick={() => setFavView('channels')}
+            >
+              频道 {favorites.length}
+            </button>
+            <button
+              type="button"
+              className={`xzr-seg-btn${favView === 'episodes' ? ' is-active' : ''}`}
+              onClick={() => setFavView('episodes')}
+            >
+              单集 {starredEpisodes.length}
+            </button>
+          </div>
+        ) : null}
+
+        {kind === 'favorites' && favView === 'episodes' ? (
+          <StarredList
+            items={starredEpisodes}
+            query={query}
+            openExternal={open}
+            summarize={(item) => summarizeEpisode({ ...item, author: item.podcast }, { title: item.podcast })}
+            onRemove={(key) => {
+              setStarredEpisodes((prev) => prev.filter((item) => item.key !== key))
+              fetch(`/x-hot/starred-episodes?key=${encodeURIComponent(key)}`, { method: 'DELETE' }).catch(() => {})
+            }}
+          />
+        ) : null}
+
+        {kind === 'favorites' && favView === 'channels' ? (
           <FavoritesList
             items={favorites}
             query={query}
@@ -704,6 +782,16 @@ export function HotPanel({ summarize, openExternal, sessionIds, watchNewSession,
                 {isEpisode ? (
                   <button
                     type="button"
+                    className={`xzr-ext xzr-ext-star xzr-ext-star-ep${starredIndex.has(keyOf(item)) ? ' is-on' : ''}`}
+                    onClick={() => toggleStarredEpisode(item, item.author)}
+                    aria-label={starredIndex.has(keyOf(item)) ? '取消收藏这一集' : '收藏这一集'}
+                  >
+                    {starredIndex.has(keyOf(item)) ? '★' : '☆'}
+                  </button>
+                ) : null}
+                {isEpisode ? (
+                  <button
+                    type="button"
                     className="xzr-ext"
                     onClick={() => open(item.url)}
                     aria-label="在小宇宙打开这一集"
@@ -772,6 +860,8 @@ export function HotPanel({ summarize, openExternal, sessionIds, watchNewSession,
           isDone={(ep) => libraryIndex.has(ep)}
           isFavorite={favoriteIndex.has(favoriteKey(channel.podcast))}
           onToggleFavorite={toggleFavorite}
+          isStarred={(ep) => starredIndex.has(keyOf(ep))}
+          onToggleStar={toggleStarredEpisode}
         />
       ) : null}
     </>
@@ -837,6 +927,81 @@ function FavoritesList({ items, query, openChannel, openExternal, onRemove }) {
             className="xzr-ext xzr-ext-always"
             onClick={() => onRemove(item.key)}
             aria-label={`取消收藏 ${item.title}`}
+          >
+            ×
+          </button>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function StarredList({ items, query, openExternal, summarize, onRemove }) {
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return items
+    return items.filter(
+      (item) => item.title?.toLowerCase().includes(q) || item.podcast?.toLowerCase().includes(q),
+    )
+  }, [items, query])
+
+  if (items.length === 0) {
+    return (
+      <div className="xzr-state">
+        <strong>还没有收藏的单集</strong>
+        <p>在分集列表或热门单集里点 ☆</p>
+      </div>
+    )
+  }
+
+  if (filtered.length === 0) {
+    return (
+      <div className="xzr-state">
+        <strong>没有匹配的单集</strong>
+        <p>换个关键词试试</p>
+      </div>
+    )
+  }
+
+  return (
+    <ol className="xzr-list">
+      {filtered.map((item) => (
+        <li key={item.key} className="xzr-item">
+          <button
+            type="button"
+            className="xzr-row xzr-row-wide"
+            onClick={() => openExternal(item.url)}
+            aria-label={`打开这一集:${item.title}`}
+          >
+            <span className="xzr-star-mark xzr-star-lead">★</span>
+            <span className="xzr-main">
+              <span className="xzr-title">{item.title}</span>
+              <span className="xzr-sub">
+                {item.podcast || '—'}
+                {item.pubDate ? <em>· {formatDay(item.pubDate)}</em> : null}
+                {item.duration ? <em>· {formatDuration(Number(item.duration))}</em> : null}
+              </span>
+            </span>
+            <span className="xzr-stats">
+              <span className="xzr-stat">
+                <b>总结</b>
+                <i>开新会话</i>
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="xzr-ext xzr-ext-star-ep"
+            onClick={() => summarize(item)}
+            aria-label={`总结这一集:${item.title}`}
+          >
+            总
+          </button>
+          <button
+            type="button"
+            className="xzr-ext xzr-ext-always"
+            onClick={() => onRemove(item.key)}
+            aria-label={`取消收藏:${item.title}`}
           >
             ×
           </button>
@@ -1066,6 +1231,10 @@ const STYLES = `
 .xzr-ch-done{color:var(--dsw-alias-state-business-primary)!important}
 .xzr-ch-actions{display:flex;align-items:center;gap:8px;flex:none}
 .xzr-ch-search{min-width:170px}
+.xzr-seg{display:flex;gap:6px;margin:8px 14px 2px}
+.xzr-seg-btn{border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-tertiary);
+  padding:4px 12px;border-radius:999px;font-size:12px;cursor:pointer}
+.xzr-seg-btn.is-active{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);border-color:transparent}
 .xzr-presets{display:flex;gap:8px;justify-content:center;margin-top:10px}
 .xzr-preset{border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);
   padding:4px 12px;border-radius:999px;font-size:12px;cursor:pointer}
@@ -1078,6 +1247,8 @@ const STYLES = `
   background:var(--dsw-alias-brand-primary);color:#fff;font-size:12.5px}
 .xzr-search-hero button:disabled{opacity:.6;cursor:default}
 .xzr-ext.xzr-ext-star{opacity:1;color:var(--dsw-alias-label-tertiary);font-size:14px;line-height:1}
+.xzr-ext.xzr-ext-star-ep{right:38px}
+.xzr-ext.xzr-ext-star-ep.xzr-ext-star{font-size:14px}
 .xzr-ext.xzr-ext-star.is-on{color:#c08a2e}
 .xzr-stat-cta b{color:var(--dsw-alias-brand-primary);font-size:12px}
 .xzr-star-mark{display:inline-block;margin-right:6px;padding:0 5px;border-radius:4px;font-size:10.5px;

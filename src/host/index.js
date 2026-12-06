@@ -43,6 +43,7 @@ const LIBRARY_DIR =
   process.env.XZR_DATA_DIR || join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'xiaoyuzhou-hot')
 const LIBRARY_FILE = join(LIBRARY_DIR, 'library.json')
 const FAVORITES_FILE = join(LIBRARY_DIR, 'favorites.json')
+const STARRED_EPISODES_FILE = join(LIBRARY_DIR, 'starred-episodes.json')
 /** 已读记录里允许写入的字段与长度上限 */
 const DEFAULT_ITEM_FIELDS = [
   ['title', 300],
@@ -51,6 +52,17 @@ const DEFAULT_ITEM_FIELDS = [
   ['podcastUrl', 600],
   ['sessionId', 100],
 ]
+/** 收藏的单集 */
+const STARRED_EPISODE_FIELDS = [
+  ['title', 300],
+  ['podcast', 200],
+  ['url', 600],
+  ['audioUrl', 800],
+  ['pubDate', 60],
+  ['duration', 20],
+  ['logo', 600],
+]
+
 /** 收藏的播客频道 */
 const FAVORITE_ITEM_FIELDS = [
   ['title', 300],
@@ -715,6 +727,7 @@ export function apply(ctx, config = {}) {
   const log = ctx.logger ?? console
   const library = new Library(LIBRARY_FILE, log)
   const favorites = new Library(FAVORITES_FILE, log, FAVORITE_ITEM_FIELDS)
+  const starredEpisodes = new Library(STARRED_EPISODES_FILE, log, STARRED_EPISODE_FIELDS)
 
   function cached(key, ttl, producer) {
     const hit = cache.get(key)
@@ -1099,6 +1112,37 @@ export function apply(ctx, config = {}) {
   disposers.push(
     ctx.webServer.register({
       kind: 'exact',
+      path: '/x-hot/starred-episodes',
+      handler: async (req, res) => {
+        const url = new URL(req.url ?? '/x-hot/starred-episodes', 'http://localhost')
+        try {
+          if (req.method === 'GET') {
+            const items = await starredEpisodes.list()
+            return sendJson(res, 200, { ok: true, items, count: items.length })
+          }
+          if (req.method === 'POST') {
+            const body = await readJsonBody(req)
+            if (!String(body?.key ?? '').trim()) return sendJson(res, 400, { ok: false, error: 'key 不能为空' })
+            const item = await starredEpisodes.mark(body)
+            return sendJson(res, 200, { ok: true, item, count: (await starredEpisodes.list()).length })
+          }
+          if (req.method === 'DELETE') {
+            const key = url.searchParams.get('key') ?? ''
+            const removed = await starredEpisodes.unmark(key)
+            return sendJson(res, 200, { ok: true, removed, count: (await starredEpisodes.list()).length })
+          }
+          return sendJson(res, 405, { ok: false, error: 'method not allowed' })
+        } catch (error) {
+          log.warn?.(`xiaoyuzhou-hot: starred episodes ${error?.message ?? error}`)
+          return sendJson(res, 400, { ok: false, error: String(error?.message ?? error) })
+        }
+      },
+    }),
+  )
+
+  disposers.push(
+    ctx.webServer.register({
+      kind: 'exact',
       path: '/x-hot/favorites',
       handler: async (req, res) => {
         const url = new URL(req.url ?? '/x-hot/favorites', 'http://localhost')
@@ -1211,6 +1255,7 @@ export function apply(ctx, config = {}) {
   ctx.effect?.(() => () => {
     library.flushNow().catch(() => {})
     favorites.flushNow().catch(() => {})
+    starredEpisodes.flushNow().catch(() => {})
   }, 'xiaoyuzhou-hot: flush library on dispose')
 
   // 热重载时先摘掉旧路由,再挂新的;否则重复注册会抛错

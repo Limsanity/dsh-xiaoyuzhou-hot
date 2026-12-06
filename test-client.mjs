@@ -193,6 +193,16 @@ const chCall = sessionCalls.at(-1)
 const chPrompt = chCall?.options?.prompt ?? ''
 console.log('channel episode -> sessionCalls:', sessionCalls.length, '| promptLen:', chPrompt.length)
 if (!chPrompt.includes('音频直链：')) throw new Error('prompt missing audio url')
+
+// 收藏这一集
+const epStar = chRows[0].closest('li')?.querySelector('.xzr-ext-star-ep')
+if (!epStar) throw new Error('episode star missing in channel')
+await click(epStar)
+await tick(500)
+const starredApi = await (await fetch('/x-hot/starred-episodes')).json()
+console.log('starred episodes:', starredApi.count, '|', starredApi.items[0]?.title?.slice(0, 24))
+if (starredApi.count !== 1) throw new Error('episode favorite did not persist')
+
 console.log('--- channel prompt head ---\n' + chPrompt.split('\n').slice(0, 7).join('\n'))
 console.log('library writes:', libraryPosts.length, '|', JSON.stringify(libraryPosts.at(-1)?.title))
 if (libraryPosts.length === 0) throw new Error('clicking an episode should record it in the library')
@@ -243,7 +253,8 @@ console.log('top-episode click -> sessionCalls:', sessionCalls.length, '| clearP
 if (!prompt.includes(firstTitle)) throw new Error('prompt missing episode title')
 if (!/单集页：https?:\/\//.test(prompt)) throw new Error('prompt missing episode url')
 
-const ext = container.querySelector('.xzr-ext')
+// 注意别选到收藏星(它也是 .xzr-ext)
+const ext = container.querySelector('.xzr-root:not(.xzr-channel) [aria-label="在小宇宙打开这一集"]')
 await click(ext)
 console.log('ext button -> opened:', opened.at(-1))
 
@@ -339,6 +350,27 @@ const favRows = container.querySelectorAll('.xzr-root:not(.xzr-channel) .xzr-row
 console.log('favorites tab rows:', favRows.length, '| first:', favRows[0]?.querySelector('.xzr-title')?.textContent)
 if (favRows.length !== 1) throw new Error('favorites should list the collected channel')
 writeFileSync(new URL('./preview-favorites.html', import.meta.url), shell(bodyOf(), '小宇宙热榜 · 我的收藏'))
+
+// 切到「单集」收藏
+const segBtns = container.querySelectorAll('.xzr-seg-btn')
+console.log('segments:', [...segBtns].map((b) => b.textContent).join(' | '))
+await click([...segBtns].find((b) => b.textContent.includes('单集')))
+await tick(400)
+const starredRows = container.querySelectorAll('.xzr-root:not(.xzr-channel) .xzr-row')
+console.log('starred tab rows:', starredRows.length, '| first:', starredRows[0]?.querySelector('.xzr-title')?.textContent?.slice(0, 24))
+if (starredRows.length === 0) throw new Error('starred episode list empty')
+
+// 从收藏单集直接开总结 / 取消收藏
+const beforeStarCalls = sessionCalls.length
+await click(starredRows[0].closest('li').querySelector('[aria-label^="总结这一集"]'))
+await tick(600)
+console.log('starred -> summarize calls:', sessionCalls.length - beforeStarCalls)
+if (sessionCalls.length === beforeStarCalls) throw new Error('starred episode summarize did nothing')
+await click(starredRows[0].closest('li').querySelector('[aria-label^="取消收藏"]'))
+await tick(400)
+const afterRemove = await (await fetch('/x-hot/starred-episodes')).json()
+console.log('starred after remove:', afterRemove.count)
+if (afterRemove.count !== 0) throw new Error('starred remove failed')
 
 // 按总结补收藏(宿主会扫会话 + 解析/搜目录)
 const rebuildBtn = [...container.querySelectorAll('.xzr-linkbtn')].find((b) => b.textContent.includes('补收藏'))
