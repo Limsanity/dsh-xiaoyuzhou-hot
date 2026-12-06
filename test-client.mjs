@@ -340,6 +340,17 @@ const checkPanel = container.querySelector('.xzr-check-panel')
 console.log('check score:', container.querySelector('.xzr-score')?.textContent, '| grade:', container.querySelector('.xzr-grade')?.textContent, '| issues:', checkPanel?.querySelectorAll('.xzr-issue').length ?? 0)
 if (!checkPanel) throw new Error('check panel did not render')
 if (!container.querySelector('.xzr-score')) throw new Error('check score missing')
+
+// 我的总结里也能收藏这一集
+const libStar = targetRow.closest('li').querySelector('.xzr-ext-star-lib')
+if (!libStar) throw new Error('library row has no favorite button')
+const beforeLibStar = (await (await fetch('/x-hot/starred-episodes')).json()).count
+await click(libStar)
+await tick(500)
+const libStarred = await (await fetch('/x-hot/starred-episodes')).json()
+const libStarKey = [...targetRow.closest('li').querySelectorAll('*')].length && libStar.getAttribute('aria-label')
+console.log('library star ->', libStar.textContent, '| count:', beforeLibStar, '->', libStarred.count, '|', libStarKey)
+if (libStarred.count !== beforeLibStar + 1) throw new Error('library favorite did not persist')
 writeFileSync(new URL('./preview-library.html', import.meta.url), shell(bodyOf(), '小宇宙热榜 · 我的总结'))
 
 // ---- 我的收藏 tab ----
@@ -366,11 +377,13 @@ await click(starredRows[0].closest('li').querySelector('[aria-label^="总结这�
 await tick(600)
 console.log('starred -> summarize calls:', sessionCalls.length - beforeStarCalls)
 if (sessionCalls.length === beforeStarCalls) throw new Error('starred episode summarize did nothing')
-await click(starredRows[0].closest('li').querySelector('[aria-label^="取消收藏"]'))
+const beforeRemove = (await (await fetch('/x-hot/starred-episodes')).json()).count
+const liveStarredRow = container.querySelector('.xzr-root:not(.xzr-channel) .xzr-row')
+await click(liveStarredRow.closest('li').querySelector('[aria-label^="取消收藏"]'))
 await tick(400)
 const afterRemove = await (await fetch('/x-hot/starred-episodes')).json()
 console.log('starred after remove:', afterRemove.count)
-if (afterRemove.count !== 0) throw new Error('starred remove failed')
+if (afterRemove.count !== beforeRemove - 1) throw new Error('starred remove failed')
 
 // 切回频道视图,后面的频道收藏测试要用
 const backToChannels = [...container.querySelectorAll('.xzr-seg-btn')].find((b) => b.textContent.includes('频道'))

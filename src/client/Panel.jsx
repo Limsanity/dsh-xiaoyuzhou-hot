@@ -411,7 +411,7 @@ export function HotPanel({ summarize, openExternal, sessionIds, watchNewSession,
   const autoRelinked = useRef(false)
 
   const toggleStarredEpisode = useCallback((episode, podcastTitle) => {
-    const key = keyOf(episode)
+    const key = episode?.key || keyOf(episode)
     if (!key) return
     if (starredEpisodes.some((item) => item.key === key)) {
       setStarredEpisodes((prev) => prev.filter((item) => item.key !== key))
@@ -726,6 +726,8 @@ export function HotPanel({ summarize, openExternal, sessionIds, watchNewSession,
             openExternal={open}
             onRemove={removeSummarized}
             openSession={openSession}
+            isStarred={(item) => starredIndex.has(item.key)}
+            onToggleStar={(item) => toggleStarredEpisode(item, item.podcast)}
           />
         ) : null}
 
@@ -1011,7 +1013,7 @@ function StarredList({ items, query, openExternal, summarize, onRemove }) {
   )
 }
 
-function LibraryList({ items, query, openExternal, onRemove, openSession }) {
+function LibraryList({ items, query, openExternal, onRemove, openSession, isStarred, onToggleStar }) {
   const [note, setNote] = useState('')
   const [check, setCheck] = useState({ key: '', loading: false, result: null, error: '' })
 
@@ -1082,7 +1084,7 @@ function LibraryList({ items, query, openExternal, onRemove, openSession }) {
         <li key={item.key} className="xzr-item">
           <button
             type="button"
-            className={`xzr-row${item.sessionId ? ' xzr-row-wide' : ''}`}
+            className="xzr-row xzr-row-wide"
             onClick={() => openItem(item)}
             aria-label={item.sessionId ? `打开那次总结会话:${item.title}` : `在小宇宙打开:${item.title}`}
           >
@@ -1112,6 +1114,14 @@ function LibraryList({ items, query, openExternal, onRemove, openSession }) {
               检
             </button>
           ) : null}
+          <button
+            type="button"
+            className={`xzr-ext xzr-ext-star xzr-ext-star-lib${isStarred?.(item) ? ' is-on' : ''}`}
+            onClick={() => onToggleStar?.(item)}
+            aria-label={isStarred?.(item) ? `取消收藏:${item.title}` : `收藏这一集:${item.title}`}
+          >
+            {isStarred?.(item) ? '★' : '☆'}
+          </button>
           {item.sessionId ? (
             <button
               type="button"
@@ -1263,7 +1273,9 @@ const STYLES = `
   color:var(--dsw-alias-state-business-primary);background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 12%,transparent)}
 .xzr-rank-done{color:var(--dsw-alias-state-business-primary);font-weight:700}
 .xzr-ext.xzr-ext-always{opacity:.55}
-.xzr-ext.xzr-ext-left{right:38px}
+.xzr-ext.xzr-ext-check{right:38px;opacity:.55}
+.xzr-ext.xzr-ext-left{right:68px}
+.xzr-ext.xzr-ext-star-lib{right:98px}
 .xzr-stat-cta{opacity:0;transition:opacity .15s}
 .xzr-item:hover .xzr-stat-cta,.xzr-row:focus-visible .xzr-stat-cta{opacity:1}
 .xzr-state-actions{display:flex;gap:8px;justify-content:center}
@@ -1293,7 +1305,7 @@ const STYLES = `
 .xzr-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px max(12px,calc((100% - 1040px)/2 + 4px)) 8px}
 .xzr-list{list-style:none;margin:0;padding:0}
 .xzr-item{position:relative}
-.xzr-ext{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:26px;height:26px;
+.xzr-ext{position:absolute;right:8px;top:27px;width:26px;height:26px;
   display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:var(--dsw-radius-sm);
   background:transparent;color:var(--dsw-alias-label-caption);cursor:pointer;opacity:0;
   transition:opacity .15s,background .15s,color .15s}
@@ -1321,7 +1333,7 @@ const STYLES = `
 .xzr-stat b{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary)}
 .xzr-stat i{font-style:normal;font-size:10.5px;color:var(--dsw-alias-label-caption)}
 .xzr-ext.xzr-ext-check{right:38px;font-size:11px;letter-spacing:.02em}
-.xzr-row.xzr-row-wide{padding-right:104px}
+.xzr-row.xzr-row-wide{padding-right:140px}
 .xzr-ext.xzr-ext-left{right:68px}
 .xzr-check-panel{margin:0 10px 10px 42px;padding:10px 12px;border-radius:var(--dsw-radius-md);
   background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.6}
