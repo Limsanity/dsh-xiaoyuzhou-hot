@@ -372,6 +372,11 @@ const afterRemove = await (await fetch('/x-hot/starred-episodes')).json()
 console.log('starred after remove:', afterRemove.count)
 if (afterRemove.count !== 0) throw new Error('starred remove failed')
 
+// 切回频道视图,后面的频道收藏测试要用
+const backToChannels = [...container.querySelectorAll('.xzr-seg-btn')].find((b) => b.textContent.includes('频道'))
+await click(backToChannels)
+await tick(300)
+
 // 按总结补收藏(宿主会扫会话 + 解析/搜目录)
 const rebuildBtn = [...container.querySelectorAll('.xzr-linkbtn')].find((b) => b.textContent.includes('补收藏'))
 if (!rebuildBtn) throw new Error('rebuild favorites button missing')
@@ -380,8 +385,10 @@ await tick(4000)
 console.log('rebuild favorites note:', container.querySelector('.xzr-note')?.textContent, '| rows:', container.querySelectorAll('.xzr-root:not(.xzr-channel) .xzr-row').length)
 if (!container.querySelector('.xzr-note')) throw new Error('rebuild should report a result')
 
-// 点收藏行 → 回到该频道
-await click(favRows[0])
+// 点收藏行 → 回到该频道(重新取节点:中间切过视图,DOM 已重渲染)
+const liveFavRow = container.querySelector('.xzr-root:not(.xzr-channel) .xzr-row')
+if (!liveFavRow) throw new Error('favorite channel row missing after switching back')
+await click(liveFavRow)
 await tick(2500)
 console.log('favorite row -> channel:', container.querySelector('.xzr-ch-title')?.textContent)
 if (!container.querySelector('.xzr-ch-head')) throw new Error('favorite row should open the channel')
